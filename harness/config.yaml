@@ -1,0 +1,55 @@
+# savant-1-5-bakeoff harness configuration
+#
+# Each model entry needs:
+#   id      - stable slug used in blind_map.json and scores.csv
+#   label   - human name shown in the revealed report
+#   command - argv list template. Placeholders:
+#               {prompt_file} -> path to the rendered prompt.txt
+#               {work_dir}    -> per-run working directory (copy of task input/)
+#             The command must print the model's answer/transcript to stdout.
+#
+# The command for a model is whatever CLI or API wrapper you use to talk to it.
+# Keep the same tool budget, prompt, and input for every model.
+
+prompt_template: |
+  You are being evaluated on a real task. Do your best work.
+  You may use any tools available to you.
+
+  ---
+  TASK
+  ---
+  {task_prompt}
+  ---
+  END TASK
+  ---
+
+  Work in the directory: {work_dir}
+  Input files, if any, are in: {work_dir}/input
+
+  Produce a complete answer. If the task asks for code changes, make them in
+  the work directory and show the final diff and test output.
+
+tool_budget:
+  # Documented, not enforced by the harness (the CLI you invoke enforces it).
+  max_turns: 60
+  timeout_seconds: 3600
+
+models:
+  - id: subq-savant-1.5
+    label: SubQ Savant 1.5
+    # Replace with the actual invocation for your environment.
+    command:
+      - subq
+      - run
+      - --model
+      - subquadratic/subq-savant-1.5
+      - --prompt-file
+      - "{prompt_file}"
+
+  - id: rival
+    label: Rival (TBD)
+    # Placeholder: fill in at run time with the big-lab model you compare against.
+    command:
+      - rival-cli
+      - --prompt-file
+      - "{prompt_file}"
