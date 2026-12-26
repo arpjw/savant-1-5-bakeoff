@@ -266,6 +266,15 @@ models:
                 self.task, self.config, out_root=self.tmp / "runs", seed=1
             )
 
+    def test_internal_task_input_symlink_is_allowed(self):
+        target = self.task / "input" / "data.txt"
+        link = self.task / "input" / "alias.txt"
+        os.symlink(target.name, link)
+        out = run_mod.run_task(
+            self.task, self.config, out_root=self.tmp / "runs_internal_link", seed=1
+        )
+        self.assertTrue((out / "run_A" / "workdir" / "input" / "alias.txt").is_file())
+
     def test_scoring_requires_complete_strict_verdicts(self):
         out = run_mod.run_task(
             self.task, self.config, out_root=self.tmp / "runs", seed=7

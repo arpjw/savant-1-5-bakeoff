@@ -2,6 +2,9 @@ __pycache__/
 *.pyc
 .DS_Store
 
+# Task inputs are fetched by each task's README (large upstream clones).
+tasks/*/input/
+
 # Not part of the public record: model working copies.
 runs/**/workdir/
 

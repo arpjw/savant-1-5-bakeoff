@@ -91,10 +91,25 @@ def validate_task(task_dir: Path) -> str:
     if input_dir.exists():
         if not input_dir.is_dir():
             raise SystemExit(f"{input_dir} must be a directory")
+        input_root = input_dir.resolve()
         for path in input_dir.rglob("*"):
-            if path.is_symlink() or not (path.is_dir() or path.is_file()):
+            if path.is_symlink():
+                target = path.resolve()
+                if not (target == input_root or input_root in target.parents):
+                    raise SystemExit(
+                        f"refusing task input symlink pointing outside input/: {path} -> {target}"
+                    )
+                if not target.exists():
+                    raise SystemExit(
+                        f"refusing dangling task input symlink: {path}"
+                    )
+                if not (target.is_file() or target.is_dir()):
+                    raise SystemExit(
+                        f"refusing task input symlink to non-regular file: {path}"
+                    )
+            elif not (path.is_dir() or path.is_file()):
                 raise SystemExit(
-                    f"refusing to copy non-regular or symlinked task input: {path}"
+                    f"refusing to copy non-regular task input: {path}"
                 )
     return task_prompt
 
