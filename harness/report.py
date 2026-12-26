@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generate report.html from scores.csv and runs/.
+"""Generate report.html from scores.csv.
 
 Usage:
     python3 harness/report.py
@@ -9,8 +9,11 @@ from __future__ import annotations
 
 import argparse
 import csv
-import json
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from score import tally_rows  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -18,32 +21,14 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 def load_scores(path: Path) -> list[dict]:
     if not path.exists():
         return []
-    with path.open(newline="") as fh:
+    with path.open(newline="", encoding="utf-8") as fh:
         return list(csv.DictReader(fh))
-
-
-def model_standings(rows: list[dict]) -> dict[str, dict[str, int]]:
-    out: dict[str, dict[str, int]] = {}
-
-    def ensure(model: str) -> dict[str, int]:
-        return out.setdefault(model, {"wins": 0, "losses": 0, "ties": 0})
-
-    for row in rows:
-        participants = [m for m in (row.get("model_a"), row.get("model_b")) if m]
-        for model in participants:
-            ensure(model)
-        if row["verdict"] == "win":
-            ensure(row["winner_model"])["wins"] += 1
-            ensure(row["loser_model"])["losses"] += 1
-        else:
-            for model in participants:
-                ensure(model)["ties"] += 1
-    return out
 
 
 def esc(text: str) -> str:
     return (
-        text.replace("&", "&amp;")
+        str(text)
+        .replace("&", "&amp;")
         .replace("<", "&lt;")
         .replace(">", "&gt;")
         .replace('"', "&quot;")
@@ -51,19 +36,20 @@ def esc(text: str) -> str:
 
 
 def render(rows: list[dict]) -> str:
-    standings = model_standings(rows)
+    standings = tally_rows(rows)
     standings_rows = "\n".join(
         f"<tr><td>{esc(model)}</td><td>{s['wins']}</td>"
         f"<td>{s['losses']}</td><td>{s['ties']}</td></tr>"
         for model, s in sorted(standings.items())
     )
     score_rows = "\n".join(
-        f"<tr><td>{esc(r['task'])}</td><td>{esc(r['scorer'])}</td>"
-        f"<td>{esc(r['winner_model'] or '—')}</td>"
-        f"<td>{esc(r['loser_model'] or '—')}</td>"
-        f"<td>{esc(r['verdict'])}</td><td>{esc(r['notes'])}</td></tr>"
+        f"<tr><td>{esc(r.get('task', ''))}</td><td>{esc(r.get('scorer', ''))}</td>"
+        f"<td>{esc(r.get('winner_model') or '—')}</td>"
+        f"<td>{esc(r.get('loser_model') or '—')}</td>"
+        f"<td>{esc(r.get('verdict', ''))}</td><td>{esc(r.get('notes', ''))}</td></tr>"
         for r in rows
     )
+    games = sum(s["wins"] + s["losses"] + s["ties"] for s in standings.values()) // 2
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -90,6 +76,7 @@ def render(rows: list[dict]) -> str:
   Scoring is blind. Losses are published. Raw transcripts live in
   <code>runs/</code>.
 </p>
+<p class="note">Scored runs: <strong>{games}</strong></p>
 
 <h2>Standings</h2>
 <table>
@@ -123,7 +110,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--out", type=Path, default=REPO_ROOT / "report.html")
     args = parser.parse_args(argv)
     rows = load_scores(args.scores)
-    args.out.write_text(render(rows))
+    args.out.write_text(render(rows), encoding="utf-8")
     print(f"wrote {args.out} ({len(rows)} scored run(s))")
     return 0
 

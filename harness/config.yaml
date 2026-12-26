@@ -3,13 +3,23 @@
 # Each model entry needs:
 #   id      - stable slug used in blind_map.json and scores.csv
 #   label   - human name shown in the revealed report
-#   command - argv list template. Placeholders:
+#   command - argv list. Placeholders substituted by the harness:
+#               {prompt}      -> the rendered prompt text
 #               {prompt_file} -> path to the rendered prompt.txt
 #               {work_dir}    -> per-run working directory (copy of task input/)
 #             The command must print the model's answer/transcript to stdout.
+#   env     - optional isolation settings:
+#               factory: opencode | codex | agy  (see harness/isolate.py)
+#               set:     extra environment variables
+#               unset:   environment variables to remove
 #
-# The command for a model is whatever CLI or API wrapper you use to talk to it.
-# Keep the same tool budget, prompt, and input for every model.
+# NEVER put API keys or tokens in a command line: every run is recorded in
+# runs/ and published. Credentials must come from each CLI's own secure
+# storage or environment.
+#
+# Prompt rule: the prompt must be byte-identical for every model. Do not embed
+# {work_dir} or any absolute path in the template; the CLI's cwd is already
+# the work directory, so refer to ./input instead.
 
 prompt_template: |
   You are being evaluated on a real task. Do your best work.
@@ -23,33 +33,63 @@ prompt_template: |
   END TASK
   ---
 
-  Work in the directory: {work_dir}
-  Input files, if any, are in: {work_dir}/input
+  Your current working directory is the task workspace. Input files, if any,
+  are in ./input.
 
   Produce a complete answer. If the task asks for code changes, make them in
-  the work directory and show the final diff and test output.
+  the current directory and show the final diff and test output.
+
+# Extra strings (beyond each model's id and label) that must be redacted from
+# scorer-visible transcripts. Raw output stays in sealed/.
+# Keep these specific: redaction is a plain case-insensitive substring match.
+redact:
+  - subquadratic
+  - vercel/subquadratic
+  - opencode
+  - antigravity
+  - gemini-4-neon
+  - gemini 4 neon
+  - gemini-4-carbon
+  - gemini-4-hydrogen
+  - gemini-helium
 
 tool_budget:
-  # Documented, not enforced by the harness (the CLI you invoke enforces it).
+  # timeout_seconds is enforced by the harness (process group is killed).
+  # max_turns is documentation only; it is not enforced by the harness.
   max_turns: 60
   timeout_seconds: 3600
 
 models:
   - id: subq-savant-1.5
     label: SubQ Savant 1.5
-    # Replace with the actual invocation for your environment.
     command:
-      - subq
+      - opencode
       - run
+      - --standalone
+      - --auto
+      - --archived
       - --model
-      - subquadratic/subq-savant-1.5
-      - --prompt-file
-      - "{prompt_file}"
+      - vercel/subquadratic/subq-savant-1.5
+      - "{prompt}"
+    env:
+      factory: opencode
+      unset:
+        - OPENCODE
+        - OPENCODE_SESSION_ID
+        - OPENCODE_TERMINAL
 
-  - id: rival
-    label: Rival (TBD)
-    # Placeholder: fill in at run time with the big-lab model you compare against.
+  - id: gemini-4-neon-high
+    label: Gemini 4 Neon (High)
     command:
-      - rival-cli
-      - --prompt-file
-      - "{prompt_file}"
+      - agy
+      - -p
+      - "{prompt}"
+      - --model
+      - gemini-4-neon-high
+      - --dangerously-skip-permissions
+    env:
+      factory: agy
+      unset:
+        - OPENCODE
+        - OPENCODE_SESSION_ID
+        - OPENCODE_TERMINAL

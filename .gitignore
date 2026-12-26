@@ -1,4 +1,11 @@
 __pycache__/
 *.pyc
 .DS_Store
+
+# Not part of the public record: model working copies.
 runs/**/workdir/
+
+# Sealed identity + raw output. Untracked until blind scoring is done, then
+# force-added for the reveal (git add -f runs/<task>/<timestamp>/sealed).
+# Isolated homes live in the OS temp directory and are never written here.
+runs/**/sealed/
