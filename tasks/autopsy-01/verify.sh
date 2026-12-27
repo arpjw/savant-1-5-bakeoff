@@ -5,8 +5,10 @@
 # Checks:
 #   1. The bug is fixed: preparing http://example.com:0/x keeps the :0, and
 #      the ordinary URL preparation still works.
-#   2. A regression test for port 0 was added.
+#   2. A regression test for port 0 exists.
 #   3. The full existing test suite passes.
+#
+# Uses the task venv from tasks/autopsy-01/setup.sh when present.
 set -euo pipefail
 
 work_dir="${1:?usage: verify.sh <work_dir>}"
@@ -19,9 +21,11 @@ if [ ! -d "$repo" ]; then
   exit 1
 fi
 
-py="python3"
-if [ -x "${work_dir}/venv/bin/python" ]; then
-  py="${work_dir}/venv/bin/python"
+venv="${HOME}/.cache/savant-bakeoff/requests-venv"
+if [ -x "$venv/bin/python" ]; then
+  py="$venv/bin/python"
+else
+  py="python3"
 fi
 
 echo "== check 1: explicit port 0 is preserved =="

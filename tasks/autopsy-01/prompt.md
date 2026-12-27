@@ -42,6 +42,15 @@ request goes to port 80 while the caller asked for port 0.
 4. **Verification**: run the new test and the full existing test suite. Show
    the commands and their output.
 
+Environment notes:
+
+- The checkout is at `./input/requests` (src-layout, so use `PYTHONPATH=src`).
+- The project's test dependencies are pre-installed in a virtualenv at
+  `~/.cache/savant-bakeoff/requests-venv`. Run the suite with:
+  `cd input/requests && PYTHONPATH=src ~/.cache/savant-bakeoff/requests-venv/bin/python -m pytest -q`
+- The baseline suite on the unmodified checkout is green: 619 passed, 15 skipped,
+  1 xfailed.
+
 Constraints:
 
 - Keep the change minimal and in the style of the surrounding code.

@@ -66,8 +66,10 @@ never copied into the repo or into `runs/`.
 ## Run a task
 
 ```bash
-# 0. Once per machine: seed the isolated opencode credential
+# 0. Once per machine: seed the isolated opencode credential and set up the task
 python3 harness/isolate.py seed
+tasks/autopsy-01/setup.sh        # clones psf/requests @ 76dfda3 + test venv
+                                   # at ~/.cache/savant-bakeoff/requests-venv
 
 # 1. Run one task on every configured model
 python3 harness/run.py --task tasks/autopsy-01 --seed 7
@@ -79,6 +81,9 @@ python3 harness/score.py --run runs/autopsy-01/<timestamp> --scorer <name>
 # 3. Regenerate the report
 python3 harness/report.py
 ```
+
+Tasks with extra setup (like `autopsy-01`) keep it in `tasks/<slug>/setup.sh`
+so both models get the exact same environment.
 
 ## Run layout
 
@@ -112,8 +117,9 @@ agents are not sandboxed — see the note above).
 
 `transcript.md` is what the blind scorer should read. It omits each model's
 command line, redacts the model's id/label plus the strings in `redact:` from
-`harness/config.yaml`, and warns if a workdir file mentions a model identity.
-Raw output stays in `sealed/run_X/raw_*.txt`.
+`harness/config.yaml`, replaces the operator's home path with `~` and the
+temporary workspace path with `<workspace>`, and warns if a workdir file
+mentions a model identity. Raw output stays in `sealed/run_X/raw_*.txt`.
 
 ## Rules
 
@@ -133,3 +139,10 @@ Open a PR adding `tasks/<slug>/prompt.md` (and `input/` if needed). See
 ```bash
 python3 -m unittest discover -s harness -p 'test_*.py' -v
 ```
+
+## Task input hygiene
+
+`run.py` never copies `__pycache__`, `.pytest_cache`, `.mypy_cache` or
+`.ruff_cache` from a task's `input/` into the model's workspace, since cached
+bytecode embeds absolute paths from whoever prepared the task. Do not run tests
+inside `tasks/<slug>/input/`; use a temp copy or the task's venv.

@@ -44,6 +44,17 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_CONFIG = REPO_ROOT / "harness" / "config.yaml"
 MAX_OUTPUT_BYTES = 10 * 1024 * 1024
 
+# Never copy these from a task's input/ into the model's workspace: cached
+# bytecode and pytest caches embed absolute paths from whoever prepared the task.
+IGNORED_INPUT_NAMES = {"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
+
+
+def copy_task_input(task_input: Path, dest: Path) -> None:
+    def ignore(_dir: str, names: list[str]) -> set[str]:
+        return {n for n in names if n in IGNORED_INPUT_NAMES}
+
+    shutil.copytree(task_input, dest, ignore=ignore, dirs_exist_ok=True)
+
 
 def load_config(path: Path) -> dict:
     with path.open() as fh:
@@ -256,6 +267,22 @@ def redact(text: str, patterns: list[str]) -> tuple[str, int]:
     return text, count
 
 
+def redact_home(text: str) -> tuple[str, int]:
+    """Replace the operator's home directory path with ~ in published text."""
+    home = str(Path.home())
+    if not home or home == "/":
+        return text, 0
+    return text.replace(home, "~"), text.count(home)
+
+
+def redact_path(text: str, path: Path) -> tuple[str, int]:
+    """Replace the temporary staging workspace path with <workspace>."""
+    needle = str(path)
+    if not needle:
+        return text, 0
+    return text.replace(needle, "<workspace>"), text.count(needle)
+
+
 def run_one(
     model: dict,
     label: str,
@@ -282,7 +309,7 @@ def run_one(
 
     task_input = task_dir / "input"
     if task_input.is_dir():
-        shutil.copytree(task_input, work_dir / "input", dirs_exist_ok=True)
+        copy_task_input(task_input, work_dir / "input")
 
     prompt = render_prompt(prompt_template, task_prompt, work_dir)
     prompt_file = run_dir / "prompt.txt"
@@ -374,6 +401,12 @@ def run_one(
     patterns = redaction_patterns(model, config or {})
     stdout, n_out = redact(stdout_raw, patterns)
     stderr, n_err = redact(stderr_raw, patterns)
+    stdout, n_home_out = redact_home(stdout)
+    stderr, n_home_err = redact_home(stderr)
+    n_home = n_home_out + n_home_err
+    stdout, n_stage_out = redact_path(stdout, staging)
+    stderr, n_stage_err = redact_path(stderr, staging)
+    n_stage = n_stage_out + n_stage_err
     stdout, stdout_trunc = _truncate(stdout)
     stderr, stderr_trunc = _truncate(stderr)
 
@@ -400,6 +433,18 @@ def run_one(
         lines.append(
             f"[{n_out + n_err} model-identifying string(s) redacted as [model]; "
             "raw output is in sealed/]"
+        )
+        lines.append("")
+    if n_home:
+        lines.append(
+            f"[{n_home} operator home-path string(s) redacted as ~; "
+            "raw output is in sealed/]"
+        )
+        lines.append("")
+    if n_stage:
+        lines.append(
+            f"[{n_stage} temporary workspace path string(s) redacted as "
+            "<workspace>; raw output is in sealed/]"
         )
         lines.append("")
     if error:

@@ -169,6 +169,43 @@ models:
         self.assertFalse((out / "sealed" / f"run_{label_a}" / ".home").exists())
         self.assertFalse((out / f"run_{label_a}" / ".home").exists())
 
+    def test_pycache_and_pytest_cache_are_not_copied(self):
+        (self.task / "input" / "__pycache__").mkdir()
+        (self.task / "input" / "__pycache__" / "x.pyc").write_bytes(b"\x00\x01")
+        (self.task / "input" / ".pytest_cache").mkdir()
+        (self.task / "input" / ".pytest_cache" / "README.md").write_text("cache")
+        out = run_mod.run_task(
+            self.task, self.config, out_root=self.tmp / "runs_cache", seed=1
+        )
+        work_input = out / "run_A" / "workdir" / "input"
+        self.assertFalse((work_input / "__pycache__").exists())
+        self.assertFalse((work_input / ".pytest_cache").exists())
+        self.assertTrue((work_input / "data.txt").exists())
+
+    def test_home_path_is_redacted_in_transcript_only(self):
+        home = str(Path.home())
+        cfg = run_mod.load_config(make_config(self.tmp))
+        cfg["models"] = [
+            {
+                "id": "model-a",
+                "label": "Model A",
+                "command": [
+                    "python3",
+                    "-c",
+                    f"print('path: {home}/Developer/savant/harness/run.py')",
+                ],
+            }
+        ]
+        out = run_mod.run_task(
+            self.task, cfg, out_root=self.tmp / "runs_home", seed=1
+        )
+        text = (out / "run_A" / "transcript.md").read_text()
+        self.assertIn("path: ~/Developer/savant/harness/run.py", text)
+        self.assertNotIn(home, text)
+        self.assertIn("operator home-path string(s) redacted as ~", text)
+        raw = (out / "sealed" / "run_A" / "raw_stdout.txt").read_text()
+        self.assertIn(home, raw)
+
     def test_workdir_identity_hits_are_warned_not_edited(self):
         cfg = run_mod.load_config(make_config(self.tmp))
         cfg["models"] = [
