@@ -13,6 +13,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HARNESS_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(HARNESS_DIR))
@@ -304,13 +305,40 @@ models:
             )
 
     def test_internal_task_input_symlink_is_allowed(self):
-        target = self.task / "input" / "data.txt"
+        (self.task / "input" / "sub").mkdir()
+        target = self.task / "input" / "sub" / "data.txt"
+        target.write_text("hello from input\n")
         link = self.task / "input" / "alias.txt"
-        os.symlink(target.name, link)
+        os.symlink("sub/data.txt", link)
         out = run_mod.run_task(
             self.task, self.config, out_root=self.tmp / "runs_internal_link", seed=1
         )
-        self.assertTrue((out / "run_A" / "workdir" / "input" / "alias.txt").is_file())
+        copied = out / "run_A" / "workdir" / "input" / "alias.txt"
+        self.assertTrue(copied.is_symlink())
+        self.assertEqual(copied.read_text(), "hello from input\n")
+
+    def test_isolate_links_shared_cache_into_isolated_home(self):
+        fake_home = self.tmp / "fakehome_cache"
+        real_home = self.tmp / "realhome"
+        shared = real_home / ".cache" / "savant-bakeoff"
+        shared.mkdir(parents=True)
+        seed = real_home / ".local" / "share" / "opencode" / "seed-vercel-auth.json"
+        seed.parent.mkdir(parents=True)
+        seed.write_text("[]")
+        fake_proc = mock.Mock(returncode=0, stdout="", stderr="")
+        with mock.patch.object(isolate, "HOME", real_home), mock.patch(
+            "subprocess.run", return_value=fake_proc
+        ):
+            env = isolate.make_env("opencode", fake_home)
+        link = fake_home / ".cache" / "savant-bakeoff"
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(link.resolve(), shared.resolve())
+        self.assertEqual(env["HOME"], str(fake_home))
+
+    def test_git_dirty_ignores_untracked_files(self):
+        info = run_mod.git_info()
+        self.assertIn("dirty", info)
+        self.assertIsInstance(info["dirty"], (bool, type(None)))
 
     def test_scoring_requires_complete_strict_verdicts(self):
         out = run_mod.run_task(

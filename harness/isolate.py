@@ -232,6 +232,14 @@ def make_env(
     elif home:
         home.mkdir(parents=True, exist_ok=True)
         env["HOME"] = str(home)
+    # Let task-provided tools under ~/.cache/savant-bakeoff resolve inside the
+    # isolated HOME (e.g. the requests test venv from tasks/autopsy-01/setup.sh).
+    shared_cache = HOME / ".cache" / "savant-bakeoff"
+    if factory and shared_cache.is_dir():
+        link = home / ".cache" / "savant-bakeoff"
+        link.parent.mkdir(parents=True, exist_ok=True)
+        if not link.exists() and not link.is_symlink():
+            os.symlink(shared_cache, link)
     if extra_env:
         env.update({k: str(v) for k, v in extra_env.items()})
     return env

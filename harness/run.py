@@ -53,7 +53,11 @@ def copy_task_input(task_input: Path, dest: Path) -> None:
     def ignore(_dir: str, names: list[str]) -> set[str]:
         return {n for n in names if n in IGNORED_INPUT_NAMES}
 
-    shutil.copytree(task_input, dest, ignore=ignore, dirs_exist_ok=True)
+    # Preserve symlinks (validate_task has already checked they stay inside
+    # input/) so the copy matches the original tree and git status is clean.
+    shutil.copytree(
+        task_input, dest, ignore=ignore, dirs_exist_ok=True, symlinks=True
+    )
 
 
 def load_config(path: Path) -> dict:
@@ -152,7 +156,7 @@ def git_info() -> dict[str, object]:
         if head.returncode == 0:
             info["commit"] = head.stdout.strip()
         status = subprocess.run(
-            ["git", "status", "--porcelain"],
+            ["git", "status", "--porcelain", "--untracked-files=no"],
             cwd=str(REPO_ROOT),
             capture_output=True,
             text=True,
@@ -386,7 +390,9 @@ def run_one(
         stdout_raw = _read_limited(stdout_file)
         stderr_raw = _read_limited(stderr_file)
         if work_dir.is_dir():
-            shutil.copytree(work_dir, final_work_dir, dirs_exist_ok=True)
+            shutil.copytree(
+                work_dir, final_work_dir, dirs_exist_ok=True, symlinks=True
+            )
     finally:
         shutil.rmtree(staging, ignore_errors=True)
 
