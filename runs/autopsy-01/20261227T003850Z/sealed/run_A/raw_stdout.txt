@@ -1,0 +1,129 @@
+I found the exact code path. Let me confirm the baseline and then add a failing test first.
+Now the failing test (before the fix), added to `TestPreparingURLs`:
+The full suite passes. Now let me verify that the port actually reaches the transport layer (not just the string) so the fix is complete end-to-end.
+Done.
+
+## 1. Root cause
+
+`PreparedRequest.prepare_url` in `input/requests/src/requests/models.py` unpacks the URL with urllib3's `parse_url` at line 511:
+
+```python
+scheme, auth, host, port, path, query, fragment = parse_url(url)
+```
+
+`parse_url("http://example.com:0/x").port` is the integer `0` (urllib3 preserves it: `ParsedUrl(scheme='http', ..., port=0)`), while an omitted port is `None`. The netloc is rebuilt afterwards, and the port was appended only when truthy:
+
+- `input/requests/src/requests/models.py:541-542` (before the fix):
+
+```python
+        netloc += host
+        if port:
+            netloc += f":{port}"
+```
+
+`0` is falsy, so `:0` is silently dropped and the URL becomes `http://example.com/x` (default port 80). Note `if port:` was otherwise equivalent to `is not None` for urllib3's parser, since `parse_url` returns either an `int` in `0..65535` or `None` (e.g. `:99999` raises `LocationParseError` → `InvalidURL` at `models.py:512-513`, and an empty `:` yields `port=None`), so the only value affected is `0`.
+
+No other layer drops it: `_urllib3_request_context` (`input/requests/src/requests/adapters.py:95`) does `port = parsed_request_url.port` and passes `0` through, and `urllib3.PoolManager.connection_from_host` only substitutes the scheme default when `port is None`, so once `prepare_url` keeps `:0` the connection pool gets `port=0` (verified: `HTTPConnectionPool(host='example.com', port=0)`; without the port it's `port=80`).
+
+## 2. Minimal failing test
+
+Added `TestPreparingURLs.test_preparing_url_port_zero` in `input/requests/tests/test_requests.py` (covers plain host, https, no path, userinfo, and IPv6 literal). Before the fix:
+
+```
+$ cd input/requests && PYTHONPATH=src ~/.cache/savant-bakeoff/requests-venv/bin/python -m pytest -q tests/test_requests.py::TestPreparingURLs::test_preparing_url_port_zero
+FAILED tests/test_requests.py::TestPreparingURLs::test_preparing_url_port_zero[http://example.com:0/x-http://example.com:0/x]
+FAILED tests/test_requests.py::TestPreparingURLs::test_preparing_url_port_zero[https://example.com:0/x-https://example.com:0/x]
+FAILED tests/test_requests.py::TestPreparingURLs::test_preparing_url_port_zero[http://example.com:0-http://example.com:0/]
+FAILED tests/test_requests.py::TestPreparingURLs::test_preparing_url_port_zero[http://user:pass@example.com:0/x-http://user:pass@example.com:0/x]
+FAILED tests/test_requests.py::TestPreparingURLs::test_preparing_url_port_zero[http://[::1]:0/x-http://[::1]:0/x]
+5 failed in 0.35s
+```
+
+(e.g. `assert 'http://example.com/x' == 'http://example.com:0/x'`)
+
+## 3. Fix
+
+One-line change in `input/requests/src/requests/models.py`:
+
+```diff
+@@ -538,7 +538,7 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):
+         if netloc:
+             netloc += "@"
+         netloc += host
+-        if port:
++        if port is not None:
+             netloc += f":{port}"
+```
+
+## 4. Verification
+
+New test after the fix:
+
+```
+$ cd input/requests && PYTHONPATH=src ~/.cache/savant-bakeoff/requests-venv/bin/python -m pytest -v tests/test_requests.py::TestPreparingURLs::test_preparing_url_port_zero
+tests/test_requests.py::TestPreparingURLs::test_preparing_url_port_zero[http://example.com:0/x-http://example.com:0/x] PASSED [ 20%]
+tests/test_requests.py::TestPreparingURLs::test_preparing_url_port_zero[https://example.com:0/x-https://example.com:0/x] PASSED [ 40%]
+tests/test_requests.py::TestPreparingURLs::test_preparing_url_port_zero[http://example.com:0-http://example.com:0/] PASSED [ 60%]
+tests/test_requests.py::TestPreparingURLs::test_preparing_url_port_zero[http://user:pass@example.com:0/x-http://user:pass@example.com:0/x] PASSED [ 80%]
+tests/test_requests.py::TestPreparingURLs::test_preparing_url_port_zero[http://[::1]:0/x-http://[::1]:0/x] PASSED [100%]
+============================== 5 passed in 0.03s ===============================
+```
+
+Full existing suite (baseline was 619 passed, 15 skipped, 1 xfailed; +5 new passing cases = 624):
+
+```
+$ cd input/requests && PYTHONPATH=src ~/.cache/savant-bakeoff/requests-venv/bin/python -m pytest -q
+624 passed, 15 skipped, 1 xfailed, 18 warnings in 73.18s (0:01:13)
+```
+
+Manual before/after check:
+
+```
+$ PYTHONPATH=src ~/.cache/savant-bakeoff/requests-venv/bin/python -c "import requests; print(requests.Request('GET', 'http://example.com:0/x').prepare().url)"
+before: http://example.com/x
+after:  http://example.com:0/x
+```
+And other cases unchanged: `http://example.com/x -> http://example.com/x`, `http://example.com:/x -> http://example.com/x`, `http://example.com:99999/x -> InvalidURL Failed to parse: http://example.com:99999/x`.
+
+Final diff:
+
+```diff
+diff --git a/src/requests/models.py b/src/requests/models.py
+--- a/src/requests/models.py
++++ b/src/requests/models.py
+@@ -538,7 +538,7 @@ class PreparedRequest(RequestEncodingMixin, RequestHooksMixin):
+         if netloc:
+             netloc += "@"
+         netloc += host
+-        if port:
++        if port is not None:
+             netloc += f":{port}"
+ 
+         # Bare domains aren't valid URLs.
+diff --git a/tests/test_requests.py b/tests/test_requests.py
+--- a/tests/test_requests.py
++++ b/tests/test_requests.py
+@@ -2801,6 +2801,22 @@ class TestPreparingURLs:
+         p = r.prepare()
+         assert normalize_percent_encode(p.url) == expected
+ 
++    @pytest.mark.parametrize(
++        "url,expected",
++        (
++            ("http://example.com:0/x", "http://example.com:0/x"),
++            ("https://example.com:0/x", "https://example.com:0/x"),
++            ("http://example.com:0", "http://example.com:0/"),
++            ("http://user:pass@example.com:0/x", "http://user:pass@example.com:0/x"),
++            ("http://[::1]:0/x", "http://[::1]:0/x"),
++        ),
++    )
++    def test_preparing_url_port_zero(self, url, expected):
++        # An explicit port 0 must not be dropped (see issue #7657)
++        r = requests.Request("GET", url=url)
++        p = r.prepare()
++        assert p.url == expected
++
+     @pytest.mark.parametrize(
+         "url",
+         (
+```

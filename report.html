@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>savant-1-5-bakeoff</title>
+<style>
+  body { font-family: ui-sans-serif, system-ui, -apple-system, sans-serif;
+         max-width: 880px; margin: 3rem auto; padding: 0 1.25rem; color: #111; }
+  h1 { letter-spacing: -0.02em; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0 2.5rem; }
+  th, td { border-bottom: 1px solid #ddd; padding: 0.55rem 0.6rem;
+            text-align: left; vertical-align: top; }
+  th { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em;
+       color: #555; }
+  .note { color: #555; }
+  code { background: #f4f4f4; padding: 0.1rem 0.3rem; border-radius: 4px; }
+</style>
+</head>
+<body>
+<h1>savant-1-5-bakeoff</h1>
+<p class="note">
+  Friends submit tasks. Every model gets the same prompt, input, and budget.
+  Scoring is blind. Losses are published. Raw transcripts live in
+  <code>runs/</code>.
+</p>
+<p class="note">Scored runs: <strong>1</strong></p>
+
+<h2>Standings</h2>
+<table>
+  <thead><tr><th>Model</th><th>Wins</th><th>Losses</th><th>Ties</th></tr></thead>
+  <tbody>
+<tr><td>gemini-4-neon-high</td><td>0</td><td>0</td><td>1</td></tr>
+<tr><td>subq-savant-1.5</td><td>0</td><td>0</td><td>1</td></tr>
+  </tbody>
+</table>
+
+<h2>Every run</h2>
+<table>
+  <thead><tr><th>Task</th><th>Scorer</th><th>Verdict</th><th>Models</th><th>Notes</th></tr></thead>
+  <tbody>
+<tr><td>autopsy-01</td><td>savant</td><td>tie</td><td>subq-savant-1.5 vs gemini-4-neon-high</td><td>A:tie:same_one_line_fix_5_tests; B:tie:same_one_line_fix_3_tests</td></tr>
+  </tbody>
+</table>
+
+<h2>How to submit a task</h2>
+<p>
+  Open a PR adding <code>tasks/&lt;slug&gt;/prompt.md</code> (plus
+  <code>input/</code> if needed). The prompt is frozen before any model runs.
+</p>
+</body>
+</html>

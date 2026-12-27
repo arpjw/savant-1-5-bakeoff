@@ -42,11 +42,17 @@ def render(rows: list[dict]) -> str:
         f"<td>{s['losses']}</td><td>{s['ties']}</td></tr>"
         for model, s in sorted(standings.items())
     )
+    def models_cell(r: dict) -> str:
+        if r.get("verdict") == "win":
+            return f"{esc(r.get('winner_model', ''))} vs {esc(r.get('loser_model', ''))}"
+        names = [m for m in (r.get("model_a"), r.get("model_b")) if m]
+        return " vs ".join(esc(n) for n in names) if names else "—"
+
     score_rows = "\n".join(
         f"<tr><td>{esc(r.get('task', ''))}</td><td>{esc(r.get('scorer', ''))}</td>"
-        f"<td>{esc(r.get('winner_model') or '—')}</td>"
-        f"<td>{esc(r.get('loser_model') or '—')}</td>"
-        f"<td>{esc(r.get('verdict', ''))}</td><td>{esc(r.get('notes', ''))}</td></tr>"
+        f"<td>{esc(r.get('verdict', ''))}</td>"
+        f"<td>{models_cell(r)}</td>"
+        f"<td>{esc(r.get('notes', ''))}</td></tr>"
         for r in rows
     )
     games = sum(s["wins"] + s["losses"] + s["ties"] for s in standings.values()) // 2
@@ -88,9 +94,9 @@ def render(rows: list[dict]) -> str:
 
 <h2>Every run</h2>
 <table>
-  <thead><tr><th>Task</th><th>Scorer</th><th>Winner</th><th>Loser</th><th>Verdict</th><th>Notes</th></tr></thead>
+  <thead><tr><th>Task</th><th>Scorer</th><th>Verdict</th><th>Models</th><th>Notes</th></tr></thead>
   <tbody>
-{score_rows or '<tr><td colspan="6" class="note">No scored runs yet.</td></tr>'}
+{score_rows or '<tr><td colspan="5" class="note">No scored runs yet.</td></tr>'}
   </tbody>
 </table>
 

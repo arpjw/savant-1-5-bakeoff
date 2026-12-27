@@ -1,0 +1,7 @@
+{
+  "seed": 7,
+  "labels": {
+    "A": "subq-savant-1.5",
+    "B": "gemini-4-neon-high"
+  }
+}

@@ -1,1 +1,2 @@
 timestamp,task,run,scorer,winner_label,loser_label,verdict,winner_model,loser_model,model_a,model_b,notes
+20261227T003850Z,autopsy-01,runs/autopsy-01/20261227T003850Z,savant,,,tie,,,subq-savant-1.5,gemini-4-neon-high,A:tie:same_one_line_fix_5_tests; B:tie:same_one_line_fix_3_tests
